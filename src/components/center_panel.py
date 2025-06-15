@@ -102,6 +102,9 @@ class CenterPanel(QWidget):
             }
         """)
         
+        # 连接标签页切换信号
+        self.tab_widget.currentChanged.connect(self.on_tab_changed)
+        
         # 实时检测标签页
         realtime_tab = QWidget()
         realtime_layout = QVBoxLayout()
@@ -235,11 +238,45 @@ class CenterPanel(QWidget):
                 self.parent.log("未找到图片文件", level='warning')
                 self.process_btn.setEnabled(False)
 
+    def on_tab_changed(self, index):
+        """处理标签页切换事件"""
+        # 重置右侧面板的所有设置
+        if hasattr(self.parent, 'right_panel'):
+            self.parent.right_panel.reset_all_settings()
+        
+        # 清空结果表格
+        self.result_table.setRowCount(0)
+        
+        if index == 0:  # 实时检测标签页
+            # 清空图片显示
+            self.image_label.clear()
+            self.image_label.setText("请选择图片或视频文件")
+            
+        elif index == 1:  # 批量处理标签页
+            # 清空批量处理显示
+            self.batch_image_label.clear()
+            self.batch_image_label.setText("请选择文件夹进行批量处理")
+            
+            # 如果有当前显示的图片，重新处理以应用新设置
+            if self.current_image_index >= 0 and self.current_image_index < len(self.image_list):
+                image_path = self.image_list[self.current_image_index]
+                if image_path in self.processed_results:
+                    self.display_detection_results(image_path, self.processed_results[image_path])
+
     def on_preview_clicked(self, item):
         index = self.preview_list.row(item)
         if 0 <= index < len(self.image_list):
             self.current_image_index = index
             image_path = self.image_list[index]
+            
+            # 更新文件信息
+            file_info = {
+                "文件名": os.path.basename(image_path),
+                "文件类型": os.path.splitext(image_path)[1][1:].upper(),
+                "文件大小": f"{os.path.getsize(image_path) / 1024:.1f} KB",
+                "创建时间": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getctime(image_path)))
+            }
+            self.parent.prop_dock.update_file_info(file_info)
             
             # 如果已经有处理结果，显示处理后的图片和相关信息
             if image_path in self.processed_results:
@@ -254,19 +291,12 @@ class CenterPanel(QWidget):
                     processing_time=elapsed
                 )
                 
-                # 更新类别过滤复选框
+                # 更新类别过滤复选框 - 保持复选框可用
                 if hasattr(self.parent.model, 'names'):
-                    for i, checkbox in enumerate(self.parent.right_panel.category_checkboxes):
-                        # 检查该类别是否在当前结果中出现
-                        class_exists = any(int(cls) == i for cls in results.boxes.cls.cpu().numpy())
-                        checkbox.setEnabled(class_exists)
+                    for checkbox in self.parent.right_panel.category_checkboxes:
+                        checkbox.setEnabled(True)  # 始终保持复选框可用
                 
-                # 更新高级设置
-                self.parent.right_panel.advanced_checkboxes[0].setChecked(True)  # 显示边界框
-                self.parent.right_panel.advanced_checkboxes[1].setChecked(True)  # 显示标签
-                self.parent.right_panel.advanced_checkboxes[2].setChecked(True)  # 显示置信度
-                
-                # 更新检测阈值
+                # 更新检测阈值显示
                 self.parent.left_panel.conf_threshold.setValue(int(self.parent.conf_threshold * 100))
                 self.parent.left_panel.iou_threshold.setValue(int(self.parent.iou_threshold * 100))
                 
@@ -275,11 +305,6 @@ class CenterPanel(QWidget):
                 self.display_image(image_path)
                 # 清空统计信息
                 self.parent.right_panel.update_stats(0, 0)
-                # 禁用所有类别复选框
-                for checkbox in self.parent.right_panel.category_checkboxes:
-                    checkbox.setEnabled(False)
-                # 清空结果表格
-                self.result_table.setRowCount(0)
 
     def display_image(self, image_path):
         # 读取图片
@@ -372,9 +397,7 @@ class CenterPanel(QWidget):
 
     def update_result_table(self, results):
         self.result_table.setRowCount(0)
-        for i, (box, conf, cls) in enumerate(zip(results.boxes.xyxy.cpu().numpy(),
-                                               results.boxes.conf.cpu().numpy(),
-                                               results.boxes.cls.cpu().numpy())):
+        for i, (box, conf, cls) in enumerate(results):
             self.result_table.insertRow(i)
             label = self.parent.model.names[int(cls)]
             x1, y1, x2, y2 = map(int, box)
@@ -401,21 +424,60 @@ class CenterPanel(QWidget):
             # 清除占位符文本
             self.batch_image_label.clear()
             
+            # 获取高级设置
+            show_box = self.parent.right_panel.advanced_checkboxes[0].isChecked()
+            show_label = self.parent.right_panel.advanced_checkboxes[1].isChecked()
+            show_conf = self.parent.right_panel.advanced_checkboxes[2].isChecked()
+            
+            # 获取颜色设置
+            color_name = self.parent.right_panel.color_combo.currentText()
+            if color_name == "自定义" and hasattr(self.parent, 'custom_color'):
+                color = self.parent.custom_color
+            else:
+                color_map = {
+                    "红色": (0, 0, 255),
+                    "绿色": (0, 255, 0),
+                    "蓝色": (255, 0, 0),
+                    "黄色": (0, 255, 255)
+                }
+                color = color_map.get(color_name, (0, 255, 0))
+            
+            # 获取类别过滤设置 - 修复逻辑
+            enabled_class_names = []
+            for checkbox in self.parent.right_panel.category_checkboxes:
+                if checkbox.isChecked():
+                    enabled_class_names.append(checkbox.text())
+                    
             # 绘制检测结果
             detection_image = image.copy()
+            filtered_results = []
+            
             for box, conf, cls in zip(results.boxes.xyxy.cpu().numpy(),
                                     results.boxes.conf.cpu().numpy(),
                                     results.boxes.cls.cpu().numpy()):
+                class_id = int(cls)
+                label = self.parent.model.names[class_id]
+                
+                # 如果有启用的类别且当前类别不在启用列表中，跳过
+                if enabled_class_names and label not in enabled_class_names:
+                    continue
+                    
+                filtered_results.append((box, conf, cls))
                 x1, y1, x2, y2 = map(int, box)
-                label = self.parent.model.names[int(cls)]
                 
-                # 绘制边界框
-                cv2.rectangle(detection_image, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                if show_box:
+                    cv2.rectangle(detection_image, (x1, y1), (x2, y2), color, 2)
                 
-                # 添加标签
-                text = f"{label} {conf:.2f}"
-                cv2.putText(detection_image, text, (x1, y1-10),
-                          cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                if show_label or show_conf:
+                    text = []
+                    if show_label:
+                        text.append(label)
+                    if show_conf:
+                        text.append(f'{conf:.2f}')
+                    text = ' '.join(text)
+                    cv2.putText(detection_image, text, (x1, y1-10),
+                              cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+            
             
             # 显示处理后的图片
             rgb_image = cv2.cvtColor(detection_image, cv2.COLOR_BGR2RGB)
@@ -433,4 +495,4 @@ class CenterPanel(QWidget):
             self.batch_image_label.setPixmap(scaled_pixmap)
             
             # 更新结果表格
-            self.update_result_table(results) 
+            self.update_result_table(filtered_results) 

@@ -278,23 +278,26 @@ class YOLO_GUI(QMainWindow):
             }
             color = color_map.get(color_name, (0, 255, 0))
         
-        # 获取类别过滤设置
-        enabled_categories = []
-        for i, checkbox in enumerate(self.right_panel.category_checkboxes):
+        # 获取类别过滤设置 - 修复逻辑
+        enabled_class_names = []
+        for checkbox in self.right_panel.category_checkboxes:
             if checkbox.isChecked():
-                enabled_categories.append(i)
+                enabled_class_names.append(checkbox.text())
         
         # 绘制检测框
         filtered_results = []
         for box, conf, cls in zip(results.boxes.xyxy.cpu().numpy(),
                                 results.boxes.conf.cpu().numpy(),
                                 results.boxes.cls.cpu().numpy()):
-            if int(cls) not in enabled_categories and enabled_categories:
+            class_id = int(cls)
+            label = self.model.names[class_id]
+            
+            # 如果有启用的类别且当前类别不在启用列表中，跳过
+            if enabled_class_names and label not in enabled_class_names:
                 continue
                 
             filtered_results.append((box, conf, cls))
             x1, y1, x2, y2 = map(int, box)
-            label = self.model.names[int(cls)]
             
             if show_box:
                 cv2.rectangle(detection_img, (x1, y1), (x2, y2), color, 2)
@@ -624,11 +627,11 @@ class YOLO_GUI(QMainWindow):
                 }
                 color = color_map.get(color_name, (0, 255, 0))
             
-            # 获取类别过滤设置
-            enabled_categories = []
-            for i, checkbox in enumerate(self.right_panel.category_checkboxes):
+            # 获取类别过滤设置 - 修复逻辑
+            enabled_class_names = []
+            for checkbox in self.right_panel.category_checkboxes:
                 if checkbox.isChecked():
-                    enabled_categories.append(i)
+                    enabled_class_names.append(checkbox.text())
             
             # 检测当前帧
             start_time = datetime.now()
@@ -641,12 +644,15 @@ class YOLO_GUI(QMainWindow):
             for box, conf, cls in zip(results.boxes.xyxy.cpu().numpy(),
                                     results.boxes.conf.cpu().numpy(),
                                     results.boxes.cls.cpu().numpy()):
-                if int(cls) not in enabled_categories and enabled_categories:
+                class_id = int(cls)
+                label = self.model.names[class_id]
+                
+                # 如果有启用的类别且当前类别不在启用列表中，跳过
+                if enabled_class_names and label not in enabled_class_names:
                     continue
                     
                 filtered_results.append((box, conf, cls))
                 x1, y1, x2, y2 = map(int, box)
-                label = self.model.names[int(cls)]
                 
                 if show_box:
                     cv2.rectangle(detection_frame, (x1, y1), (x2, y2), color, 2)

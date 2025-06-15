@@ -8,6 +8,7 @@ class RightPanel(QWidget):
 
     def __init__(self, parent=None):
         super(RightPanel, self).__init__(parent)
+        self.main_window = parent  # 保存对主窗口的直接引用
         self.initUI()
         self.is_video = False
 
@@ -58,7 +59,7 @@ class RightPanel(QWidget):
         # 初始时添加一个占位复选框，后续会通过update_categories更新
         checkbox = QCheckBox("等待模型加载...")
         checkbox.setChecked(True)
-        checkbox.setEnabled(False)
+        checkbox.setEnabled(True)  # 设置为可用状态
         self.category_checkboxes.append(checkbox)
         scroll_layout.addWidget(checkbox)
         
@@ -97,6 +98,8 @@ class RightPanel(QWidget):
         self.color_combo.addItems(["红色", "绿色", "蓝色", "黄色", "自定义"])
         self.color_combo.setMinimumHeight(30)  # 设置下拉框最小高度
         self.color_combo.setStyleSheet("font-size: 12px;")
+        # 连接颜色变化信号
+        self.color_combo.currentTextChanged.connect(self.on_color_changed)
         
         advanced_layout.addWidget(color_label)
         advanced_layout.addWidget(self.color_combo)
@@ -132,18 +135,6 @@ class RightPanel(QWidget):
             self.current_frame_label.show()
             self.fps_label.show()
 
-    def on_advanced_settings_changed(self):
-        """处理高级设置变化"""
-        # 如果正在处理视频，不触发重新检测
-        if not self.is_video:
-            self.advanced_settings_changed.emit()
-
-    def on_category_filter_changed(self):
-        """处理类别过滤变化"""
-        # 如果正在处理视频，不触发重新检测
-        if not self.is_video:
-            self.category_filter_changed.emit()
-
     def update_categories(self, class_names):
         """更新类别复选框"""
         # 清除现有的复选框
@@ -167,6 +158,85 @@ class RightPanel(QWidget):
             for class_name in class_names:
                 checkbox = QCheckBox(class_name)
                 checkbox.setChecked(True)
+                # 断开之前的连接（如果有的话）
+                try:
+                    checkbox.stateChanged.disconnect()
+                except:
+                    pass
+                # 重新连接信号
                 checkbox.stateChanged.connect(self.on_category_filter_changed)
                 self.category_checkboxes.append(checkbox)
-                scroll_layout.addWidget(checkbox) 
+                scroll_layout.addWidget(checkbox)
+
+    def on_advanced_settings_changed(self):
+        """处理高级设置变化"""
+        # 如果正在处理视频，不触发重新检测
+        if not self.is_video:
+            self.advanced_settings_changed.emit()
+            # 如果是批量处理模式，重新处理当前图片
+            if hasattr(self.main_window, 'center_panel'):
+                if self.main_window.center_panel.tab_widget.currentIndex() == 1:  # 批量处理标签页
+                    if (self.main_window.center_panel.current_image_index >= 0 and 
+                        self.main_window.center_panel.current_image_index < len(self.main_window.center_panel.image_list)):
+                        image_path = self.main_window.center_panel.image_list[self.main_window.center_panel.current_image_index]
+                        if image_path in self.main_window.center_panel.processed_results:
+                            self.main_window.center_panel.display_detection_results(
+                                image_path, 
+                                self.main_window.center_panel.processed_results[image_path]
+                            )
+
+    def on_category_filter_changed(self):
+        """处理类别过滤变化"""
+        # 如果正在处理视频，不触发重新检测
+        if not self.is_video:
+            self.category_filter_changed.emit()
+            # 如果是批量处理模式，重新处理当前图片
+            if hasattr(self.main_window, 'center_panel'):
+                if self.main_window.center_panel.tab_widget.currentIndex() == 1:  # 批量处理标签页
+                    if (self.main_window.center_panel.current_image_index >= 0 and 
+                        self.main_window.center_panel.current_image_index < len(self.main_window.center_panel.image_list)):
+                        image_path = self.main_window.center_panel.image_list[self.main_window.center_panel.current_image_index]
+                        if image_path in self.main_window.center_panel.processed_results:
+                            self.main_window.center_panel.display_detection_results(
+                                image_path, 
+                                self.main_window.center_panel.processed_results[image_path]
+                            )
+
+    def on_color_changed(self):
+        """处理颜色变化"""
+        # 如果正在处理视频，不触发重新检测
+        if not self.is_video:
+            self.advanced_settings_changed.emit()
+            # 如果是批量处理模式，重新处理当前图片
+            if hasattr(self.main_window, 'center_panel'):
+                if self.main_window.center_panel.tab_widget.currentIndex() == 1:  # 批量处理标签页
+                    if (self.main_window.center_panel.current_image_index >= 0 and 
+                        self.main_window.center_panel.current_image_index < len(self.main_window.center_panel.image_list)):
+                        image_path = self.main_window.center_panel.image_list[self.main_window.center_panel.current_image_index]
+                        if image_path in self.main_window.center_panel.processed_results:
+                            self.main_window.center_panel.display_detection_results(
+                                image_path, 
+                                self.main_window.center_panel.processed_results[image_path]
+                            )
+
+    def reset_all_settings(self):
+        """重置所有设置到默认状态"""
+        # 重置高级设置
+        for checkbox in self.advanced_checkboxes:
+            checkbox.setChecked(True)
+        
+        # 重置类别过滤
+        for checkbox in self.category_checkboxes:
+            checkbox.setChecked(True)
+        
+        # 重置颜色设置
+        self.color_combo.setCurrentText("绿色")
+        
+        # 重置统计信息
+        self.update_stats(0, 0)
+        
+        # 如果有属性面板，也重置
+        if hasattr(self.main_window, 'prop_dock'):
+            self.main_window.prop_dock.update_file_info({})
+            self.main_window.prop_dock.update_media_info({})
+            self.main_window.prop_dock.update_detection_info({}) 
