@@ -131,8 +131,8 @@ class YOLO_GUI(QMainWindow):
         # 连接工具栏信号
         self.tool_bar.actions['打开'].triggered.connect(self.open_image)
         self.tool_bar.actions['保存'].triggered.connect(self.save_results)
-        self.tool_bar.actions['开始检测'].triggered.connect(self.start_video_detection)
-        self.tool_bar.actions['停止检测'].triggered.connect(self.stop_video_detection)
+        self.tool_bar.actions['开始检测视频'].triggered.connect(self.start_video_detection)
+        self.tool_bar.actions['停止检测视频'].triggered.connect(self.stop_video_detection)
         self.tool_bar.actions['主题切换'].triggered.connect(self.toggle_theme)
         self.tool_bar.actions['还原窗口'].triggered.connect(self.restoreDockWindows)
 
@@ -381,7 +381,6 @@ class YOLO_GUI(QMainWindow):
         # 清理当前状态
         self.clear_current_state()
         
-        from PyQt5.QtWidgets import QFileDialog
         file_path, _ = QFileDialog.getOpenFileName(self, '选择图片', '', 'Images (*.png *.jpg *.jpeg *.bmp)')
         if file_path and self.model:
             # 设置输入类型为图片
@@ -497,8 +496,7 @@ class YOLO_GUI(QMainWindow):
         """打开视频文件"""
         # 清理当前状态
         self.clear_current_state()
-        
-        from PyQt5.QtWidgets import QFileDialog
+
         file_path, _ = QFileDialog.getOpenFileName(self, '选择视频', '', 'Videos (*.mp4 *.avi *.mov)')
         if file_path:
             # 设置输入类型为视频
