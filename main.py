@@ -131,8 +131,8 @@ class YOLO_GUI(QMainWindow):
         # 连接工具栏信号
         self.tool_bar.actions['打开'].triggered.connect(self.open_image)
         self.tool_bar.actions['保存'].triggered.connect(self.save_results)
-        self.tool_bar.actions['开始检测视频'].triggered.connect(self.start_video_detection)
-        self.tool_bar.actions['停止检测视频'].triggered.connect(self.stop_video_detection)
+        self.tool_bar.actions['开始检测'].triggered.connect(self.start_video_detection)
+        self.tool_bar.actions['停止检测'].triggered.connect(self.stop_video_detection)
         self.tool_bar.actions['主题切换'].triggered.connect(self.toggle_theme)
         self.tool_bar.actions['还原窗口'].triggered.connect(self.restoreDockWindows)
 
