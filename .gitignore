@@ -1,0 +1,14 @@
+# Python 编译文件
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# 日志文件
+*.log
+
+# YOLO 模型文件
+src/models/*.pt
+
+# 数据文件夹
+src/data/
